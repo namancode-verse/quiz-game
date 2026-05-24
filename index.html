@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PDF Quiz Generator</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .screen { display: none; width: 100%; max-width: 680px; }
+    .screen.active { display: block; }
+
+    .card {
+      background: white;
+      border-radius: 20px;
+      padding: 40px;
+      box-shadow: 0 25px 60px rgba(0,0,0,0.2);
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 6px;
+    }
+    .subtitle { color: #888; font-size: 0.95rem; margin-bottom: 32px; }
+
+    label { display: block; font-weight: 600; font-size: 0.9rem; color: #444; margin-bottom: 8px; }
+    .form-group { margin-bottom: 22px; }
+
+    /* Provider pills */
+    .provider-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .provider-pill {
+      flex: 1;
+      min-width: 140px;
+      padding: 14px 12px;
+      border: 2.5px solid #e8e8e8;
+      border-radius: 14px;
+      background: white;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.2s;
+      position: relative;
+    }
+    .provider-pill:hover:not(.disabled) { border-color: #b0a9f5; background: #faf9ff; }
+    .provider-pill.selected { border-color: #667eea; background: #f0efff; }
+    .provider-pill.disabled { opacity: 0.4; cursor: not-allowed; }
+    .provider-pill .pill-icon { font-size: 1.5rem; margin-bottom: 4px; }
+    .provider-pill .pill-name { font-size: 0.88rem; font-weight: 700; color: #444; }
+    .provider-pill .pill-status { font-size: 0.72rem; color: #28a745; margin-top: 2px; }
+    .provider-pill.disabled .pill-status { color: #aaa; }
+    .provider-pill.selected::after {
+      content: '✓';
+      position: absolute; top: 8px; right: 10px;
+      font-size: 0.75rem; font-weight: 800; color: #667eea;
+    }
+
+    /* Drop zone */
+    .drop-zone {
+      border: 2.5px dashed #d0d0d0;
+      border-radius: 16px;
+      padding: 36px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: #fafafa;
+    }
+    .drop-zone:hover, .drop-zone.dragover { border-color: #667eea; background: #f0efff; }
+    .drop-zone .icon { font-size: 2.5rem; margin-bottom: 10px; }
+    .drop-zone p { color: #888; font-size: 0.92rem; }
+    .drop-zone strong { color: #667eea; }
+    .file-selected { color: #28a745 !important; font-weight: 600 !important; font-size: 0.95rem !important; }
+    #fileInput { display: none; }
+
+    /* Buttons */
+    .btn {
+      display: block; width: 100%;
+      padding: 14px; border: none;
+      border-radius: 12px; font-size: 1rem;
+      font-weight: 700; cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white;
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(102,126,234,0.4); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+    .btn-secondary { background: #f3f4f6; color: #555; margin-top: 10px; }
+    .btn-secondary:hover { background: #e8e8e8; }
+
+    /* Loading */
+    .loader-wrap { text-align: center; padding: 20px; }
+    .spinner {
+      width: 60px; height: 60px;
+      border: 5px solid #e8e8e8;
+      border-top-color: #667eea;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 24px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loader-wrap h2 { font-size: 1.4rem; color: #333; margin-bottom: 8px; }
+    .loader-status { color: #888; font-size: 0.9rem; min-height: 22px; }
+
+    /* Quiz */
+    .quiz-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .quiz-counter { font-weight: 700; color: #667eea; font-size: 1rem; }
+    .quiz-timer { font-weight: 600; font-size: 1rem; color: #888; background: #f3f4f6; padding: 6px 14px; border-radius: 20px; }
+
+    .progress-bar-bg { width: 100%; height: 6px; background: #e8e8e8; border-radius: 99px; margin-bottom: 28px; overflow: hidden; }
+    .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #667eea, #764ba2); border-radius: 99px; transition: width 0.4s ease; }
+
+    .topic-badge { display: inline-block; background: #f0efff; color: #667eea; font-size: 0.8rem; font-weight: 600; padding: 4px 12px; border-radius: 20px; margin-bottom: 14px; }
+    .question-text { font-size: 1.15rem; font-weight: 600; color: #222; line-height: 1.55; margin-bottom: 24px; }
+
+    .options-grid { display: flex; flex-direction: column; gap: 12px; }
+    .option-btn {
+      width: 100%; padding: 14px 18px;
+      border: 2px solid #e8e8e8; border-radius: 12px;
+      background: white; text-align: left;
+      font-size: 0.95rem; cursor: pointer;
+      transition: all 0.18s;
+      display: flex; align-items: center; gap: 14px; color: #333;
+    }
+    .option-btn:hover:not(:disabled) { border-color: #667eea; background: #f8f7ff; }
+    .option-letter {
+      width: 30px; height: 30px; min-width: 30px;
+      border-radius: 50%; background: #f3f4f6;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 0.85rem; color: #667eea;
+      transition: all 0.18s;
+    }
+    .option-btn.correct { border-color: #28a745; background: #f0fff4; color: #1a6b30; }
+    .option-btn.correct .option-letter { background: #28a745; color: white; }
+    .option-btn.wrong { border-color: #dc3545; background: #fff5f5; color: #8b1a1a; }
+    .option-btn.wrong .option-letter { background: #dc3545; color: white; }
+    .option-btn:disabled { cursor: not-allowed; }
+
+    /* Results */
+    .results-hero { text-align: center; margin-bottom: 32px; }
+    .score-circle {
+      width: 130px; height: 130px; border-radius: 50%;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      margin: 0 auto 16px;
+      box-shadow: 0 10px 30px rgba(102,126,234,0.4);
+    }
+    .score-circle .score-num { font-size: 2.5rem; font-weight: 800; color: white; line-height: 1; }
+    .score-circle .score-denom { font-size: 1rem; color: rgba(255,255,255,0.75); }
+    .score-pct { font-size: 2rem; font-weight: 700; color: #333; }
+    .score-label { color: #888; margin-top: 4px; font-size: 0.95rem; }
+
+    .stats-row { display: flex; gap: 16px; margin-bottom: 28px; }
+    .stat-box { flex: 1; background: #f8f7ff; border-radius: 14px; padding: 16px; text-align: center; }
+    .stat-box .stat-val { font-size: 1.4rem; font-weight: 700; color: #667eea; }
+    .stat-box .stat-key { font-size: 0.8rem; color: #888; margin-top: 2px; }
+
+    .section-title { font-size: 1rem; font-weight: 700; color: #333; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 2px solid #f0efff; }
+
+    .topic-breakdown { margin-bottom: 28px; }
+    .topic-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+    .topic-name { font-size: 0.88rem; color: #555; min-width: 130px; flex-shrink: 0; }
+    .topic-bar-bg { flex: 1; height: 10px; background: #e8e8e8; border-radius: 99px; overflow: hidden; }
+    .topic-bar-fill { height: 100%; background: linear-gradient(90deg, #667eea, #764ba2); border-radius: 99px; }
+    .topic-score { font-size: 0.85rem; font-weight: 600; color: #667eea; min-width: 40px; text-align: right; }
+
+    .review-list { margin-bottom: 28px; }
+    .review-item { padding: 14px 16px; border-radius: 12px; margin-bottom: 10px; border-left: 4px solid transparent; }
+    .review-item.correct { background: #f0fff4; border-left-color: #28a745; }
+    .review-item.wrong { background: #fff5f5; border-left-color: #dc3545; }
+    .review-q { font-size: 0.9rem; font-weight: 600; color: #333; margin-bottom: 6px; }
+    .review-meta { font-size: 0.82rem; color: #666; }
+    .review-meta .correct-ans { color: #28a745; font-weight: 600; }
+    .review-meta .wrong-ans { color: #dc3545; font-weight: 600; }
+
+    .emoji-feedback { font-size: 1.5rem; margin-bottom: 4px; }
+
+    .error-msg { background: #fff0f0; border: 1px solid #ffcdd2; color: #c62828; border-radius: 10px; padding: 12px 16px; font-size: 0.9rem; margin-bottom: 18px; display: none; }
+
+    @media (max-width: 480px) {
+      .card { padding: 24px 20px; }
+      h1 { font-size: 1.6rem; }
+      .stats-row { flex-direction: column; }
+      .provider-row { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ====== SCREEN 1: SETUP ====== -->
+<div id="screen-setup" class="screen active">
+  <div class="card">
+    <h1>PDF Quiz Generator</h1>
+    <p class="subtitle">Upload a PDF — AI generates 10 MCQs for you instantly.</p>
+
+    <div id="errorMsg" class="error-msg"></div>
+
+    <div class="form-group">
+      <label>Choose AI Model</label>
+      <div class="provider-row" id="providerRow">
+        <!-- filled dynamically -->
+        <div style="color:#aaa;font-size:0.9rem;">Loading providers...</div>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Upload PDF</label>
+      <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+        <div class="icon">📄</div>
+        <p id="dropText">Drag & drop your PDF here or <strong>click to browse</strong></p>
+      </div>
+      <input type="file" id="fileInput" accept=".pdf" onchange="handleFile(this.files[0])" />
+    </div>
+
+    <button class="btn btn-primary" id="startBtn" onclick="startQuiz()" disabled>
+      Generate Quiz →
+    </button>
+  </div>
+</div>
+
+<!-- ====== SCREEN 2: LOADING ====== -->
+<div id="screen-loading" class="screen">
+  <div class="card">
+    <div class="loader-wrap">
+      <div class="spinner"></div>
+      <h2>Preparing your quiz...</h2>
+      <p class="loader-status" id="loaderStatus">Reading PDF content...</p>
+    </div>
+  </div>
+</div>
+
+<!-- ====== SCREEN 3: QUIZ ====== -->
+<div id="screen-quiz" class="screen">
+  <div class="card">
+    <div class="quiz-header">
+      <span class="quiz-counter" id="quizCounter">Question 1 / 10</span>
+      <span class="quiz-timer" id="quizTimer">⏱ 00:00</span>
+    </div>
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="progressBar" style="width:0%"></div>
+    </div>
+    <div class="topic-badge" id="topicBadge">Topic</div>
+    <div class="question-text" id="questionText">Loading question...</div>
+    <div class="options-grid" id="optionsGrid"></div>
+  </div>
+</div>
+
+<!-- ====== SCREEN 4: RESULTS ====== -->
+<div id="screen-results" class="screen">
+  <div class="card">
+    <div class="results-hero">
+      <div class="emoji-feedback" id="emojiFeedback">🎉</div>
+      <div class="score-circle">
+        <span class="score-num" id="scoreNum">0</span>
+        <span class="score-denom" id="scoreDenom">/10</span>
+      </div>
+      <div class="score-pct" id="scorePct">0%</div>
+      <div class="score-label" id="scoreLabel">Keep practising!</div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-box"><div class="stat-val" id="statCorrect">0</div><div class="stat-key">Correct</div></div>
+      <div class="stat-box"><div class="stat-val" id="statWrong">0</div><div class="stat-key">Wrong</div></div>
+      <div class="stat-box"><div class="stat-val" id="statTime">0:00</div><div class="stat-key">Time Taken</div></div>
+    </div>
+
+    <div class="topic-breakdown">
+      <div class="section-title">📚 Topic-wise Breakdown</div>
+      <div id="topicBreakdown"></div>
+    </div>
+
+    <div class="review-list">
+      <div class="section-title">📋 Question Review</div>
+      <div id="reviewList"></div>
+    </div>
+
+    <button class="btn btn-primary" onclick="resetApp()">Try Another PDF →</button>
+  </div>
+</div>
+
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  // ── State ──────────────────────────────────────────────────
+  let provider = null;
+  let pdfFile  = null;
+  let questions = [], answers = [];
+  let currentQ = 0;
+  let timerInterval = null, startTime = null, elapsedSeconds = 0;
+
+  const PROVIDER_META = {
+    groq : { label: 'Groq — Llama 3', icon: '⚡', color: '#f55036' },
+  };
+
+  // ── Load providers from server ─────────────────────────────
+  async function loadProviders() {
+    try {
+      const res = await fetch('/api/providers');
+      const data = await res.json();
+      renderProviders(data);
+    } catch {
+      document.getElementById('providerRow').innerHTML =
+        '<p style="color:#c62828;font-size:0.9rem;">⚠️ Cannot reach server. Make sure <code>node server.js</code> is running.</p>';
+    }
+  }
+
+  function renderProviders(available) {
+    const row = document.getElementById('providerRow');
+    row.innerHTML = '';
+    let firstEnabled = null;
+
+    Object.entries(PROVIDER_META).forEach(([key, meta]) => {
+      const enabled = !!available[key];
+      if (enabled && !firstEnabled) firstEnabled = key;
+
+      const pill = document.createElement('div');
+      pill.className = 'provider-pill' + (enabled ? '' : ' disabled');
+      pill.dataset.provider = key;
+      pill.innerHTML = `
+        <div class="pill-icon">${meta.icon}</div>
+        <div class="pill-name">${meta.label}</div>
+        <div class="pill-status">${enabled ? '✅ Ready' : 'Key not set'}</div>`;
+
+      if (enabled) pill.onclick = () => selectProvider(key);
+      row.appendChild(pill);
+    });
+
+    if (firstEnabled) selectProvider(firstEnabled);
+  }
+
+  function selectProvider(key) {
+    provider = key;
+    document.querySelectorAll('.provider-pill').forEach(p =>
+      p.classList.toggle('selected', p.dataset.provider === key));
+    checkReady();
+  }
+
+  // ── File handling ──────────────────────────────────────────
+  const dz = document.getElementById('dropZone');
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('dragover');
+    if (e.dataTransfer.files[0]?.type === 'application/pdf') handleFile(e.dataTransfer.files[0]);
+  });
+
+  function handleFile(file) {
+    if (!file || file.type !== 'application/pdf') return;
+    pdfFile = file;
+    document.getElementById('dropText').innerHTML =
+      `<span class="file-selected">✅ ${file.name}</span>`;
+    checkReady();
+  }
+
+  function checkReady() {
+    document.getElementById('startBtn').disabled = !(pdfFile && provider);
+  }
+
+  // ── Extract PDF text ───────────────────────────────────────
+  async function extractPdfText(file) {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    let text = '';
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      text += content.items.map(x => x.str).join(' ') + '\n';
+    }
+    return text.trim();
+  }
+
+  // ── Start ──────────────────────────────────────────────────
+  async function startQuiz() {
+    showError('');
+    showScreen('screen-loading');
+
+    try {
+      setStatus('Reading PDF content...');
+      const text = await extractPdfText(pdfFile);
+      if (text.length < 100)
+        throw new Error('PDF appears to be image-based or has very little text. Try a text PDF.');
+
+      setStatus(`Generating questions with ${PROVIDER_META[provider]?.label}...`);
+      const res = await fetch('/api/generate', {
+        method : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body   : JSON.stringify({ provider, text }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || 'Server error');
+      if (!result.questions?.length) throw new Error('AI returned no questions. Please try again.');
+
+      questions = result.questions.slice(0, 10);
+      answers   = new Array(questions.length).fill(null);
+      currentQ  = 0;
+
+      startTimer();
+      showScreen('screen-quiz');
+      renderQuestion();
+
+    } catch (err) {
+      showScreen('screen-setup');
+      showError('❌ ' + err.message);
+    }
+  }
+
+  function setStatus(msg) { document.getElementById('loaderStatus').textContent = msg; }
+
+  // ── Quiz rendering ─────────────────────────────────────────
+  function renderQuestion() {
+    const q = questions[currentQ];
+    const total = questions.length;
+    document.getElementById('quizCounter').textContent = `Question ${currentQ + 1} / ${total}`;
+    document.getElementById('progressBar').style.width  = `${(currentQ / total) * 100}%`;
+    document.getElementById('topicBadge').textContent   = q.topic || 'General';
+    document.getElementById('questionText').textContent = q.question;
+
+    const letters = ['A','B','C','D'];
+    const grid = document.getElementById('optionsGrid');
+    grid.innerHTML = '';
+    q.options.forEach((opt, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'option-btn';
+      btn.innerHTML = `<span class="option-letter">${letters[i]}</span><span>${opt}</span>`;
+      btn.onclick = () => selectAnswer(i);
+      grid.appendChild(btn);
+    });
+  }
+
+  function selectAnswer(idx) {
+    const q = questions[currentQ];
+    answers[currentQ] = idx;
+    const btns = document.querySelectorAll('.option-btn');
+    btns.forEach(b => b.disabled = true);
+    btns[q.correct].classList.add('correct');
+    if (idx !== q.correct) btns[idx].classList.add('wrong');
+    setTimeout(() => {
+      currentQ++;
+      if (currentQ < questions.length) renderQuestion();
+      else { stopTimer(); showResults(); }
+    }, 1000);
+  }
+
+  // ── Timer ──────────────────────────────────────────────────
+  function startTimer() {
+    startTime = Date.now(); elapsedSeconds = 0;
+    timerInterval = setInterval(() => {
+      elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
+      document.getElementById('quizTimer').textContent = `⏱ ${fmt(elapsedSeconds)}`;
+    }, 1000);
+  }
+  function stopTimer() { clearInterval(timerInterval); elapsedSeconds = Math.floor((Date.now() - startTime) / 1000); }
+  function fmt(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+
+  // ── Results ────────────────────────────────────────────────
+  function showResults() {
+    const total   = questions.length;
+    const correct = answers.filter((a, i) => a === questions[i].correct).length;
+    const pct     = Math.round((correct / total) * 100);
+
+    document.getElementById('scoreNum').textContent    = correct;
+    document.getElementById('scoreDenom').textContent  = `/${total}`;
+    document.getElementById('scorePct').textContent    = `${pct}%`;
+    document.getElementById('statCorrect').textContent = correct;
+    document.getElementById('statWrong').textContent   = total - correct;
+    document.getElementById('statTime').textContent    = fmt(elapsedSeconds);
+
+    const [emoji, label] =
+      pct >= 90 ? ['🏆','Outstanding!'] :
+      pct >= 70 ? ['🎉','Great job!']   :
+      pct >= 50 ? ['👍','Good effort!'] : ['📚','Keep practising!'];
+    document.getElementById('emojiFeedback').textContent = emoji;
+    document.getElementById('scoreLabel').textContent    = label;
+
+    // Topic breakdown
+    const topicMap = {};
+    questions.forEach((q, i) => {
+      const t = q.topic || 'General';
+      if (!topicMap[t]) topicMap[t] = { correct: 0, total: 0 };
+      topicMap[t].total++;
+      if (answers[i] === q.correct) topicMap[t].correct++;
+    });
+
+    document.getElementById('topicBreakdown').innerHTML =
+      Object.entries(topicMap).map(([topic, v]) => {
+        const p = Math.round((v.correct / v.total) * 100);
+        return `<div class="topic-row">
+          <div class="topic-name">${topic}</div>
+          <div class="topic-bar-bg"><div class="topic-bar-fill" style="width:${p}%"></div></div>
+          <div class="topic-score">${v.correct}/${v.total}</div>
+        </div>`;
+      }).join('');
+
+    // Review
+    document.getElementById('reviewList').innerHTML =
+      questions.map((q, i) => {
+        const ok   = answers[i] === q.correct;
+        const user = answers[i] !== null ? q.options[answers[i]] : 'Not answered';
+        const corr = q.options[q.correct];
+        return `<div class="review-item ${ok ? 'correct' : 'wrong'}">
+          <div class="review-q">${i+1}. ${q.question}</div>
+          <div class="review-meta">
+            Your answer: <span class="${ok ? 'correct-ans' : 'wrong-ans'}">${user}</span>
+            ${!ok ? ` &nbsp;|&nbsp; Correct: <span class="correct-ans">${corr}</span>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+
+    showScreen('screen-results');
+  }
+
+  // ── Helpers ────────────────────────────────────────────────
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    window.scrollTo(0, 0);
+  }
+  function showError(msg) {
+    const el = document.getElementById('errorMsg');
+    el.style.display = msg ? 'block' : 'none';
+    el.textContent = msg;
+  }
+  function resetApp() {
+    pdfFile = null; questions = []; answers = []; currentQ = 0;
+    document.getElementById('dropText').innerHTML =
+      `Drag & drop your PDF here or <strong>click to browse</strong>`;
+    showError('');
+    showScreen('screen-setup');
+    checkReady();
+  }
+
+  // ── Init ───────────────────────────────────────────────────
+  loadProviders();
+</script>
+</body>
+</html>
